@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Luyện định khoản</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="data.js" defer></script>
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <header class="topbar"><a href="./" class="brand"><span class="brand-mark">≋</span>Luyện định khoản</a><button class="text-button" id="restart">Trộn lượt mới</button></header>
+  <main>
+    <section class="progress" aria-label="Tiến độ luyện tập"><span><strong id="attempts">0</strong> đã làm</span><span class="correct-stat"><strong id="correct">0</strong> đúng</span><button id="review" class="review-button">Làm lại <strong id="mistakes">0</strong></button><span class="scope">Phần I–IV · 99 câu</span></section>
+    <p id="saveNote" class="save-note" role="status" hidden></p>
+    <div id="workarea">
+      <section class="question-card"><div class="question-meta"><span id="source"></span><span id="retryBadge" hidden>Làm lại</span><span class="unit">Triệu đồng</span></div><h1 id="question"></h1><div id="context"></div><p class="question-note" id="questionNote" hidden></p></section>
+      <section class="workspace" aria-label="Lời giải của bạn"><div id="entries"></div><button id="addEntry" class="add-entry">＋ Thêm bút toán</button></section>
+      <p id="validation" class="validation" role="alert"></p>
+      <section id="result" class="result" aria-live="polite" hidden><div class="result-heading"><span id="resultIcon"></span><div><h2 id="resultTitle"></h2><p id="resultMessage"></p></div></div><div id="answer"></div></section>
+      <div class="actions"><button id="check" class="primary">Kiểm tra</button><button id="next" class="primary" hidden>Câu tiếp theo →</button></div>
+    </div>
+    <section id="finished" class="finished" hidden><h2>Đã hoàn thành lượt luyện</h2><p id="finishMessage"></p><button id="finishReview" class="primary">Làm lại câu sai</button><button id="finishRestart" class="text-button">Trộn lượt mới</button></section>
+    <footer><details><summary>Phím tắt</summary><p>← → chuyển ô, ↑ ↓ chuyển dòng. Space thêm dòng ở bên đang nhập. Hết dòng Nợ, ↓ chuyển sang Có; hết dòng Có, ↓ sang bút toán tiếp theo nếu có. Enter nộp bài, Enter lần nữa sang câu tiếp. Alt+N thêm dòng Nợ, Alt+C thêm dòng Có, Alt+B thêm bút toán. Tab và Shift+Tab vẫn chuyển ô.</p></details><details><summary>Quy ước đáp án</summary><p>Giữ hệ thống tài khoản của bộ lời giải đã học. Bảo hiểm theo tỷ lệ DN 23,5% và NLĐ 10,5%. Có thể gõ TK tổng hợp 133 hoặc 338 thay cho các tiểu khoản khi gộp đúng số tiền. Câu thiếu số tiền dùng X. Câu IV.8 theo giả thiết tài sản chưa khấu hao, giá góp vốn bằng giá trị ghi sổ. Câu IV.9–10 theo giả thiết giá trị tài sản nhận về bằng giá trị vốn thu hồi. Câu IV.27 nhập cả hàng thừa chờ xử lý. Câu IV.28–29 theo giả thiết bên mua chưa chấp nhận hàng. Phí vận chuyển góp vốn ở IV.34–35 chấp nhận cả cách ghi 635 và 222 theo hướng dẫn riêng của lớp.</p></details></footer>
+  </main>
+</body>
+</html>
