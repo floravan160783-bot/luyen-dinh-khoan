@@ -7,6 +7,11 @@ const $ = id => document.getElementById(id);
 let state;
 let checked = false;
 let saveTimer;
+let historyOpen = false;
+let selectedHistoryId = null;
+const parts = ['I', 'II', 'III', 'IV'];
+let activePart = 'I';
+let partProgress = {};
 function shuffled(values) {
   const result = [...values];
   for (let i = result.length - 1; i > 0; i--) {
@@ -16,12 +21,14 @@ function shuffled(values) {
   return result;
 }
 
-function freshState() {
-  return { queue: shuffled(bank.map(q => q.id)), mistakes: [], attempts: 0, correct: 0, current: null, draft: null, result: null };
+function freshState(history = []) {
+  return { queue: shuffled(bank.filter(q => q.part === activePart).map(q => q.id)), mistakes: [], attempts: 0, correct: 0, current: null, draft: null, result: null, history };
 }
 
 function save() {
-  try { localStorage.setItem(storageKey, JSON.stringify(state)); }
+  const { queue, mistakes, attempts, correct, current, draft, result } = state;
+  partProgress[activePart] = { queue, mistakes, attempts, correct, current, draft, result };
+  try { localStorage.setItem(storageKey, JSON.stringify({ ...state, activePart, partProgress })); }
   catch {
     $('saveNote').textContent = 'Chưa lưu được tiến độ trên trình duyệt.';
     $('saveNote').hidden = false;
@@ -32,6 +39,25 @@ function updateProgress() {
   $('attempts').textContent = state.attempts;
   $('correct').textContent = state.correct;
   $('mistakes').textContent = state.mistakes.length;
+  $('historyCount').textContent = new Set(state.history.map(item => item.questionId)).size;
+  $('scope').textContent = `Phần ${activePart} · ${bank.filter(q => q.part === activePart).length} câu`;
+  document.querySelectorAll('#partPicker button').forEach(button => button.setAttribute('aria-pressed', String(button.dataset.part === activePart)));
+}
+
+function switchPart(part) {
+  if (!parts.includes(part) || part === activePart) return;
+  clearTimeout(saveTimer);
+  if (state.current && !checked) state.draft = readDraft();
+  save();
+  const history = state.history;
+  activePart = part;
+  state = partProgress[part] ? { ...structuredClone(partProgress[part]), history } : freshState(history);
+  historyOpen = false;
+  $('historyView').hidden = true;
+  $('historyButton').setAttribute('aria-expanded', 'false');
+  checked = false;
+  if (state.current) { save(); updateProgress(); renderQuestion(); }
+  else advance();
 }
 
 function inputRow(side, values = ['', '']) {
@@ -226,20 +252,13 @@ function displayAmount(value) {
   return value === 'X' ? 'X' : Number(value).toLocaleString('vi-VN', { maximumFractionDigits: 6 });
 }
 
-function showResult(correct) {
-  const question = byId.get(state.current);
-  checked = true;
-  $('result').hidden = false;
-  $('result').classList.toggle('wrong', !correct);
-  $('resultIcon').textContent = correct ? '✓' : '↻';
-  $('resultTitle').textContent = correct ? 'Đúng rồi!' : 'Chưa đúng. Đối chiếu đáp án nhé.';
-  $('resultMessage').textContent = correct ? 'Tài khoản, bên Nợ–Có và số tiền đã khớp.' : 'Câu này sẽ quay lại sau một vài câu khác để bạn làm lại.';
-  $('answer').replaceChildren();
-  question.answer.forEach((entry,index) => {
+function renderPostings(target, entries, label, raw = false) {
+  target.replaceChildren();
+  entries.forEach((entry, index) => {
     const container = document.createElement('div');
     container.className = 'answer-entry';
     const title = document.createElement('h3');
-    title.textContent = `Đáp án · Bút toán ${index + 1}`;
+    title.textContent = `${label} · Bút toán ${index + 1}`;
     const columns = document.createElement('div');
     columns.className = 'answer-columns';
     for (const side of ['debit', 'credit']) {
@@ -248,21 +267,33 @@ function showResult(correct) {
       const heading = document.createElement('strong');
       heading.textContent = side === 'debit' ? 'NỢ' : 'CÓ';
       panel.append(heading);
-      for (const [account,amount] of entry[side]) {
+      for (const [account, amount] of entry[side]) {
+        if (!account && !amount) continue;
         const line = document.createElement('div');
         line.className = 'answer-line';
-        const label = document.createElement('span');
-        label.textContent = `TK ${account}`;
+        const name = document.createElement('span');
+        name.textContent = `TK ${account}`;
         const value = document.createElement('b');
-        value.textContent = displayAmount(amount);
-        line.append(label,value);
+        value.textContent = raw ? String(amount) : displayAmount(amount);
+        line.append(name, value);
         panel.append(line);
       }
       columns.append(panel);
     }
-    container.append(title,columns);
-    $('answer').append(container);
+    container.append(title, columns);
+    target.append(container);
   });
+}
+
+function showResult(correct) {
+  const question = byId.get(state.current);
+  checked = true;
+  $('result').hidden = false;
+  $('result').classList.toggle('wrong', !correct);
+  $('resultIcon').textContent = correct ? '✓' : '↻';
+  $('resultTitle').textContent = correct ? 'Đúng rồi!' : 'Chưa đúng. Đối chiếu đáp án nhé.';
+  $('resultMessage').textContent = correct ? 'Tài khoản, bên Nợ–Có và số tiền đã khớp.' : 'Câu này sẽ quay lại sau một vài câu khác để bạn làm lại.';
+  renderPostings($('answer'), question.answer, 'Đáp án');
   document.querySelectorAll('#entries input, #entries button').forEach(element => { element.disabled = true; });
   $('addEntry').hidden = true;
   $('check').hidden = true;
@@ -289,6 +320,7 @@ function check() {
   }
   state.draft = readDraft();
   state.result = correct;
+  state.history.push({ questionId: state.current, draft: structuredClone(state.draft), correct, submittedAt: new Date().toISOString() });
   save();
   updateProgress();
   showResult(correct);
@@ -350,13 +382,146 @@ function advance() {
 }
 
 function restart() {
-  if (!confirm('Bắt đầu lượt trộn mới và đặt lại tiến độ hiện tại?')) return;
+  if (!confirm(`Trộn lại Phần ${activePart} và đặt lại tiến độ phần này? Bài đã làm vẫn được giữ.`)) return;
   clearTimeout(saveTimer);
-  state = freshState();
+  state = freshState(state.history);
+  historyOpen = false;
+  $('historyView').hidden = true;
+  $('historyButton').setAttribute('aria-expanded', 'false');
   advance();
 }
 
+function searchText(text) {
+  return text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D').toLowerCase();
+}
+
+function renderHistoryList() {
+  const grouped = new Map();
+  for (const attempt of state.history) {
+    if (!grouped.has(attempt.questionId)) grouped.set(attempt.questionId, []);
+    grouped.get(attempt.questionId).push(attempt);
+  }
+  const query = searchText($('historySearch').value.trim());
+  const ids = [...new Set(state.history.map(item => item.questionId).reverse())].filter(id => {
+    const question = byId.get(id);
+    return searchText(`${question.source} ${question.text} ${question.context.join(' ')}`).includes(query);
+  });
+  $('historyList').replaceChildren();
+  $('historyEmpty').textContent = !state.history.length ? 'Chưa có bài đã lưu. Những bài nộp từ bản cập nhật này sẽ xuất hiện ở đây.' : !ids.length ? 'Không tìm thấy câu phù hợp.' : '';
+  $('historyEmpty').hidden = !!ids.length;
+  if (!ids.includes(selectedHistoryId)) selectedHistoryId = ids[0] || null;
+  for (const id of ids) {
+    const question = byId.get(id);
+    const attempts = grouped.get(id);
+    const latest = attempts.at(-1);
+    const button = document.createElement('button');
+    button.className = 'history-item';
+    button.setAttribute('aria-pressed', String(id === selectedHistoryId));
+    const source = document.createElement('strong');
+    source.textContent = question.source;
+    const preview = document.createElement('span');
+    preview.className = 'history-preview';
+    preview.textContent = question.text;
+    const status = document.createElement('span');
+    status.className = `history-status ${latest.correct ? 'is-correct' : 'is-wrong'}`;
+    status.textContent = `${latest.correct ? 'Đúng' : 'Sai'} · ${attempts.length} lần làm`;
+    button.append(source, preview, status);
+    button.addEventListener('click', () => {
+      selectedHistoryId = id;
+      renderHistoryList();
+      if (window.matchMedia('(max-width: 680px)').matches) $('historyDetail').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
+    $('historyList').append(button);
+  }
+  renderHistoryDetail();
+}
+
+function renderHistoryDetail() {
+  const detail = $('historyDetail');
+  detail.replaceChildren();
+  detail.hidden = !selectedHistoryId;
+  if (!selectedHistoryId) return;
+  const question = byId.get(selectedHistoryId);
+  const attempts = state.history.filter(item => item.questionId === selectedHistoryId);
+  const source = document.createElement('p');
+  source.className = 'history-source';
+  source.textContent = `${question.source} · Triệu đồng`;
+  const title = document.createElement('h2');
+  title.textContent = question.text;
+  detail.append(source, title);
+  if (question.context.length) {
+    const context = document.createElement('details');
+    const summary = document.createElement('summary');
+    summary.textContent = 'Dữ kiện liên quan trong đề gốc';
+    context.append(summary);
+    for (const text of question.context) {
+      const paragraph = document.createElement('p');
+      paragraph.textContent = text;
+      context.append(paragraph);
+    }
+    detail.append(context);
+  }
+  const label = document.createElement('label');
+  label.className = 'history-attempt-label';
+  label.textContent = 'Lần làm';
+  const select = document.createElement('select');
+  select.id = 'historyAttempt';
+  label.htmlFor = select.id;
+  attempts.forEach((attempt, index) => {
+    const option = document.createElement('option');
+    option.value = index;
+    const date = attempt.submittedAt ? new Date(attempt.submittedAt).toLocaleString('vi-VN') : 'Bài đang lưu trước cập nhật';
+    option.textContent = `Lần ${index + 1} · ${attempt.correct ? 'Đúng' : 'Sai'} · ${date}`;
+    select.append(option);
+  });
+  select.value = attempts.length - 1;
+  const status = document.createElement('p');
+  const submitted = document.createElement('div');
+  submitted.id = 'historySubmitted';
+  const answer = document.createElement('div');
+  answer.id = 'historyAnswer';
+  answer.className = 'history-answer';
+  function showAttempt() {
+    const attempt = attempts[Number(select.value)];
+    status.className = `history-status ${attempt.correct ? 'is-correct' : 'is-wrong'}`;
+    status.textContent = attempt.correct ? '✓ Bài làm đúng' : '↻ Bài làm chưa đúng';
+    renderPostings(submitted, attempt.draft, 'Bài bạn đã nộp', true);
+  }
+  select.addEventListener('change', showAttempt);
+  detail.append(label, select, status, submitted, answer);
+  renderPostings(answer, question.answer, 'Đáp án');
+  showAttempt();
+}
+
+function openHistory() {
+  if (!historyOpen && state.current && !checked) {
+    clearTimeout(saveTimer);
+    state.draft = readDraft();
+    save();
+  }
+  historyOpen = true;
+  $('workarea').hidden = true;
+  $('finished').hidden = true;
+  $('historyView').hidden = false;
+  $('historyButton').setAttribute('aria-expanded', 'true');
+  renderHistoryList();
+  $('historySearch').focus({ preventScroll: true });
+}
+
+function closeHistory() {
+  historyOpen = false;
+  $('historyView').hidden = true;
+  $('historyButton').setAttribute('aria-expanded', 'false');
+  $('workarea').hidden = !state.current;
+  $('finished').hidden = !!state.current;
+  if (state.current) {
+    if (checked) $('next').focus({ preventScroll: true });
+    else $('entries').querySelector('input')?.focus({ preventScroll: true });
+  }
+}
+
 function review() {
+  if (historyOpen) closeHistory();
   if (!state.mistakes.length) {
     $('validation').textContent = 'Chưa có câu sai cần làm lại.';
     return;
@@ -376,6 +541,12 @@ $('restart').addEventListener('click',restart);
 $('finishRestart').addEventListener('click',restart);
 $('review').addEventListener('click',review);
 $('finishReview').addEventListener('click',review);
+$('historyButton').setAttribute('aria-controls', 'historyView');
+$('historyButton').setAttribute('aria-expanded', 'false');
+$('historyButton').addEventListener('click', () => historyOpen ? closeHistory() : openHistory());
+$('closeHistory').addEventListener('click', closeHistory);
+$('historySearch').addEventListener('input', renderHistoryList);
+document.querySelectorAll('#partPicker button').forEach(button => button.addEventListener('click', () => switchPart(button.dataset.part)));
 function moveWithArrow(input, key) {
   const entry = input.closest('.entry');
   const side = input.closest('.side');
@@ -420,6 +591,10 @@ function moveWithArrow(input, key) {
 
 document.addEventListener('keydown', event => {
   if (event.isComposing) return;
+  if (historyOpen) {
+    if (event.key === 'Escape') { event.preventDefault(); closeHistory(); }
+    return;
+  }
   if (event.repeat && !['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(event.key)) {
     if (event.key === ' ' || event.key === 'Enter') event.preventDefault();
     return;
@@ -469,7 +644,32 @@ document.addEventListener('keydown', event => {
 try {
   const saved = JSON.parse(localStorage.getItem(storageKey));
   if (!saved || !Array.isArray(saved.queue) || !Array.isArray(saved.mistakes) || !saved.queue.every(id => byId.has(id)) || (saved.current && !byId.has(saved.current))) throw new Error('Invalid saved progress');
+  const hadHistory = Array.isArray(saved.history);
   state = saved;
+  activePart = parts.includes(saved.activePart) ? saved.activePart : byId.get(saved.current)?.part || 'I';
+  state.queue = state.queue.filter(id => byId.get(id).part === activePart);
+  state.mistakes = state.mistakes.filter(id => byId.get(id)?.part === activePart);
+  if (state.current && byId.get(state.current).part !== activePart) {
+    activePart = byId.get(state.current).part;
+    state.queue = [];
+    state.mistakes = [];
+  }
+  if (saved.partProgress && typeof saved.partProgress === 'object') {
+    for (const part of parts) {
+      const progress = saved.partProgress[part];
+      if (progress && Array.isArray(progress.queue) && Array.isArray(progress.mistakes) && progress.queue.every(id => byId.get(id)?.part === part) && progress.mistakes.every(id => byId.get(id)?.part === part) && (!progress.current || byId.get(progress.current)?.part === part)) partProgress[part] = progress;
+    }
+  }
+  state.history = Array.isArray(saved.history) ? saved.history.filter(item => byId.has(item.questionId) && typeof item.correct === 'boolean' && Array.isArray(item.draft) && item.draft.every(entry => entry && ['debit', 'credit'].every(side => Array.isArray(entry[side]) && entry[side].every(row => Array.isArray(row) && row.length === 2)))) : [];
+  if (!hadHistory && state.current && typeof state.result === 'boolean' && Array.isArray(state.draft)) {
+    state.history.push({ questionId: state.current, draft: structuredClone(state.draft), correct: state.result, submittedAt: null });
+  }
+  if (!parts.includes(saved.activePart)) {
+    const knownAttempts = state.history.filter(item => byId.get(item.questionId).part === activePart);
+    state.attempts = knownAttempts.length;
+    state.correct = knownAttempts.filter(item => item.correct).length;
+  }
 } catch { state = freshState(); }
+save();
 updateProgress();
 if (state.current) renderQuestion(); else advance();

@@ -4,15 +4,24 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>Luyện định khoản</title>
-  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="style.css?v=parts-history-1">
   <script src="data.js" defer></script>
-  <script src="app.js" defer></script>
+  <script src="app.js?v=parts-history-1" defer></script>
 </head>
 <body>
   <header class="topbar"><a href="./" class="brand"><span class="brand-mark">≋</span>Luyện định khoản</a><button class="text-button" id="restart">Trộn lượt mới</button></header>
   <main>
-    <section class="progress" aria-label="Tiến độ luyện tập"><span><strong id="attempts">0</strong> đã làm</span><span class="correct-stat"><strong id="correct">0</strong> đúng</span><button id="review" class="review-button">Làm lại <strong id="mistakes">0</strong></button><span class="scope">Phần I–IV · 99 câu</span></section>
+    <nav id="partPicker" class="part-picker" aria-label="Chọn phần luyện"><button data-part="I" aria-pressed="true">Phần 1</button><button data-part="II" aria-pressed="false">Phần 2</button><button data-part="III" aria-pressed="false">Phần 3</button><button data-part="IV" aria-pressed="false">Phần 4</button></nav>
+    <section class="progress" aria-label="Tiến độ luyện tập"><span><strong id="attempts">0</strong> đã làm</span><span class="correct-stat"><strong id="correct">0</strong> đúng</span><button id="review" class="review-button">Làm lại <strong id="mistakes">0</strong></button><span id="scope" class="scope"></span></section>
+    <button id="historyButton" class="history-button">Bài đã làm <span id="historyCount">0</span></button>
     <p id="saveNote" class="save-note" role="status" hidden></p>
+    <section id="historyView" hidden aria-label="Bài đã làm">
+      <div class="history-heading"><h1>Bài đã làm</h1><button id="closeHistory" class="text-button">← Tiếp tục luyện</button></div>
+      <label class="history-search-label" for="historySearch">Tìm câu đã làm</label>
+      <input id="historySearch" class="history-search" type="search" placeholder="Tìm nội dung, phần hoặc số câu…" autocomplete="off">
+      <p id="historyEmpty" class="history-empty" role="status"></p>
+      <div class="history-layout"><nav id="historyList" aria-label="Danh sách câu đã làm"></nav><article id="historyDetail" class="history-detail" hidden></article></div>
+    </section>
     <div id="workarea">
       <section class="question-card"><div class="question-meta"><span id="source"></span><span id="retryBadge" hidden>Làm lại</span><span class="unit">Triệu đồng</span></div><h1 id="question"></h1><div id="context"></div><p class="question-note" id="questionNote" hidden></p></section>
       <section class="workspace" aria-label="Lời giải của bạn"><div id="entries"></div><button id="addEntry" class="add-entry">＋ Thêm bút toán</button></section>
